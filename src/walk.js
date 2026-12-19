@@ -122,7 +122,7 @@ export function walk(node, state, visitors) {
 		};
 
 		if (!universal) {
-			// the early return above guarantees `visitor` exists here
+			// `visit` only calls this without a visitor when there is a universal visitor
 			result = /** @type {Visitor<T, U, T>} */ (visitor)(node, {
 				path,
 				state,
@@ -132,7 +132,8 @@ export function walk(node, state, visitors) {
 				visit: visit_node
 			});
 		} else if (!visitor) {
-			// only the universal visitor runs, so its `next` can visit the children directly
+			// only the universal visitor runs, so its `next` can visit the children directly. This is
+			// not folded into the branch below: capturing `inner_result` there allocates a context
 			result = universal(node, {
 				// Don't spread for performance reasons
 				path,
@@ -201,26 +202,28 @@ export function walk(node, state, visitors) {
  * @returns {T}
  */
 function apply_mutations(node, mutations) {
+	// Spreading is much cheaper than copying every property descriptor. It copies the
+	// enumerable properties (an enumerable getter as its current value); the non-enumerable
+	// ones are then added with their descriptors, so that they stay non-enumerable
 	/** @type {Record<string, any>} */
-	let obj = { ...node };
+	const obj = { ...node };
 
-	// Object spread is much cheaper than copying property descriptors, but it only copies
-	// enumerable properties (and symbols). If the node has non-enumerable or symbol-keyed
-	// properties, or is sealed/frozen, copy its string-keyed property descriptors instead
 	let count = 0;
 	for (const _ in obj) count += 1;
 
-	if (
-		count !== Object.getOwnPropertyNames(node).length ||
-		Object.getOwnPropertySymbols(node).length > 0 ||
-		!Object.isExtensible(node)
-	) {
-		obj = {};
+	const names = Object.getOwnPropertyNames(node);
 
-		const descriptors = Object.getOwnPropertyDescriptors(node);
-
-		for (const key in descriptors) {
-			Object.defineProperty(obj, key, descriptors[key]);
+	if (names.length !== count) {
+		for (const name of names) {
+			if (!Object.prototype.propertyIsEnumerable.call(node, name)) {
+				Object.defineProperty(
+					obj,
+					name,
+					/** @type {PropertyDescriptor} */ (
+						Object.getOwnPropertyDescriptor(node, name)
+					)
+				);
+			}
 		}
 	}
 

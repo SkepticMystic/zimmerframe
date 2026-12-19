@@ -260,6 +260,71 @@ test('copies enumerable getters of a cloned node as values', () => {
 	);
 });
 
+test('copies getters as values on nodes that also have non-enumerable properties', () => {
+	/** @type {import('./types').TestNode} */
+	const tree = {
+		type: 'Root',
+		children: [{ type: 'A' }]
+	};
+
+	Object.defineProperty(tree, 'metadata', {
+		get: () => 'original',
+		enumerable: true,
+		configurable: true
+	});
+
+	Object.defineProperty(tree, 'hidden', { value: true, enumerable: false });
+
+	const transformed = walk(
+		/** @type {import('./types').TestNode} */ (tree),
+		null,
+		{
+			A() {
+				return {
+					type: 'TransformedA'
+				};
+			}
+		}
+	);
+
+	expect(Object.getOwnPropertyDescriptor(transformed, 'metadata')?.value).toBe(
+		'original'
+	);
+	expect(Object.getOwnPropertyDescriptor(transformed, 'hidden')).toEqual({
+		value: true,
+		enumerable: false,
+		writable: false,
+		configurable: false
+	});
+});
+
+test('transforms the children of frozen nodes', () => {
+	/** @type {import('./types').TestNode} */
+	const tree = {
+		type: 'Root',
+		children: [{ type: 'A' }]
+	};
+
+	Object.freeze(tree);
+
+	const transformed = walk(
+		/** @type {import('./types').TestNode} */ (tree),
+		null,
+		{
+			A() {
+				return {
+					type: 'TransformedA'
+				};
+			}
+		}
+	);
+
+	expect(transformed).toEqual({
+		type: 'Root',
+		children: [{ type: 'TransformedA' }]
+	});
+});
+
 test('doesnt mutate tree with non-type objects', () => {
 	const tree = {
 		type: 'Root',

@@ -2,4 +2,4 @@
 'zimmerframe': minor
 ---
 
-perf: clone nodes with plain properties by spreading them; enumerable getters on a cloned node are now copied as values
+perf: clone nodes with a spread. A cloned node's enumerable getters are now copied as values and its enumerable symbol-keyed properties are kept, and the children of frozen nodes can now be transformed
