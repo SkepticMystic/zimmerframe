@@ -100,10 +100,6 @@ export function walk(node, state, visitors) {
 		/** @type {T | undefined} */
 		let next_result;
 
-		/** @type {Context<T, U>['next']} */
-		const next = (next_state = state) =>
-			(next_result = visit_children(node, path, next_state));
-
 		/** @type {Context<T, U>['visit']} */
 		const visit_node = (next_node, next_state = state) => {
 			path.push(node);
@@ -112,7 +108,36 @@ export function walk(node, state, visitors) {
 			return result;
 		};
 
-		if (universal) {
+		if (!universal) {
+			// the early return above guarantees `visitor` exists here
+			result = /** @type {Visitor<T, U, T>} */ (visitor)(node, {
+				path,
+				state,
+				next: (next_state = state) =>
+					(next_result = visit_children(node, path, next_state)),
+				stop,
+				visit: visit_node
+			});
+		} else if (!visitor) {
+			// only the universal visitor runs, so its `next` can visit the children directly
+			result = universal(node, {
+				// Don't spread for performance reasons
+				path,
+				state,
+				/** @param {U} next_state */
+				next: (next_state = state) => {
+					state = next_state; // make it the default for `visit`
+
+					return (next_result = visit_children(node, path, next_state));
+				},
+				stop,
+				visit: visit_node
+			});
+		} else {
+			/** @type {Context<T, U>['next']} */
+			const next = (next_state = state) =>
+				(next_result = visit_children(node, path, next_state));
+
 			/** @type {T | void} */
 			let inner_result;
 
@@ -124,15 +149,13 @@ export function walk(node, state, visitors) {
 				next: (next_state = state) => {
 					state = next_state; // make it the default for subsequent specialised visitors
 
-					inner_result = visitor
-						? visitor(node, {
-								path,
-								state: next_state,
-								next,
-								stop,
-								visit: visit_node
-							})
-						: next(next_state);
+					inner_result = visitor(node, {
+						path,
+						state: next_state,
+						next,
+						stop,
+						visit: visit_node
+					});
 
 					return inner_result;
 				},
@@ -144,15 +167,6 @@ export function walk(node, state, visitors) {
 			if (!result && inner_result) {
 				result = inner_result;
 			}
-		} else {
-			// the early return above guarantees `visitor` exists here
-			result = /** @type {Visitor<T, U, T>} */ (visitor)(node, {
-				path,
-				state,
-				next,
-				stop,
-				visit: visit_node
-			});
 		}
 
 		if (!result && next_result) {
