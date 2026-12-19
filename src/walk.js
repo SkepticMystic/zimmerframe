@@ -173,13 +173,29 @@ export function walk(node, state, visitors) {
  * @returns {T}
  */
 function apply_mutations(node, mutations) {
+	// Spreading is much cheaper than copying every property descriptor. It copies the
+	// enumerable properties (an enumerable getter as its current value); the non-enumerable
+	// ones are then added with their descriptors, so that they stay non-enumerable
 	/** @type {Record<string, any>} */
-	const obj = {};
+	const obj = { ...node };
 
-	const descriptors = Object.getOwnPropertyDescriptors(node);
+	let count = 0;
+	for (const _ in obj) count += 1;
 
-	for (const key in descriptors) {
-		Object.defineProperty(obj, key, descriptors[key]);
+	const names = Object.getOwnPropertyNames(node);
+
+	if (names.length !== count) {
+		for (const name of names) {
+			if (!Object.prototype.propertyIsEnumerable.call(node, name)) {
+				Object.defineProperty(
+					obj,
+					name,
+					/** @type {PropertyDescriptor} */ (
+						Object.getOwnPropertyDescriptor(node, name)
+					)
+				);
+			}
+		}
 	}
 
 	for (const key in mutations) {
