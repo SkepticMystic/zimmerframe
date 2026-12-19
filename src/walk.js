@@ -94,6 +94,19 @@ export function walk(node, state, visitors) {
 			return visit_children(node, path, state);
 		}
 
+		return visit_node_with_context(node, path, state, visitor);
+	}
+
+	/**
+	 * Kept separate from `visit`, so that the closure scope it needs is only
+	 * allocated for nodes that actually run a visitor
+	 * @param {T} node
+	 * @param {T[]} path
+	 * @param {U} state
+	 * @param {Visitor<T, U, T> | undefined} visitor
+	 * @returns {T | undefined}
+	 */
+	function visit_node_with_context(node, path, state, visitor) {
 		/** @type {T | void} */
 		let result;
 
