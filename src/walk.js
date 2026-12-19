@@ -45,7 +45,8 @@ export function walk(node, state, visitors) {
 
 					for (let i = 0; i < len; i++) {
 						const node = child_node[i];
-						if (node && typeof node === 'object') {
+						// `visit` ignores objects without a `type`, so don't call it for them
+						if (node && typeof node === 'object' && node.type) {
 							const result = visit(node, path, state);
 							if (result) {
 								(mutated_array ??= child_node.slice())[i] = result;
@@ -56,7 +57,7 @@ export function walk(node, state, visitors) {
 					if (mutated_array) {
 						(mutations ??= {})[key] = mutated_array;
 					}
-				} else {
+				} else if (/** @type {T} */ (child_node).type) {
 					const result = visit(/** @type {T} */ (child_node), path, state);
 
 					// @ts-ignore
@@ -93,15 +94,24 @@ export function walk(node, state, visitors) {
 			return visit_children(node, path, state);
 		}
 
+		return visit_node_with_context(node, path, state, visitor);
+	}
+
+	/**
+	 * Kept separate from `visit`, so that the closure scope it needs is only
+	 * allocated for nodes that actually run a visitor
+	 * @param {T} node
+	 * @param {T[]} path
+	 * @param {U} state
+	 * @param {Visitor<T, U, T> | undefined} visitor
+	 * @returns {T | undefined}
+	 */
+	function visit_node_with_context(node, path, state, visitor) {
 		/** @type {T | void} */
 		let result;
 
 		/** @type {T | undefined} */
 		let next_result;
-
-		/** @type {Context<T, U>['next']} */
-		const next = (next_state = state) =>
-			(next_result = visit_children(node, path, next_state));
 
 		/** @type {Context<T, U>['visit']} */
 		const visit_node = (next_node, next_state = state) => {
@@ -111,7 +121,37 @@ export function walk(node, state, visitors) {
 			return result;
 		};
 
-		if (universal) {
+		if (!universal) {
+			// `visit` only calls this without a visitor when there is a universal visitor
+			result = /** @type {Visitor<T, U, T>} */ (visitor)(node, {
+				path,
+				state,
+				next: (next_state = state) =>
+					(next_result = visit_children(node, path, next_state)),
+				stop,
+				visit: visit_node
+			});
+		} else if (!visitor) {
+			// only the universal visitor runs, so its `next` can visit the children directly. This is
+			// not folded into the branch below: capturing `inner_result` there allocates a context
+			result = universal(node, {
+				// Don't spread for performance reasons
+				path,
+				state,
+				/** @param {U} next_state */
+				next: (next_state = state) => {
+					state = next_state; // make it the default for `visit`
+
+					return (next_result = visit_children(node, path, next_state));
+				},
+				stop,
+				visit: visit_node
+			});
+		} else {
+			/** @type {Context<T, U>['next']} */
+			const next = (next_state = state) =>
+				(next_result = visit_children(node, path, next_state));
+
 			/** @type {T | void} */
 			let inner_result;
 
@@ -123,15 +163,13 @@ export function walk(node, state, visitors) {
 				next: (next_state = state) => {
 					state = next_state; // make it the default for subsequent specialised visitors
 
-					inner_result = visitor
-						? visitor(node, {
-								path,
-								state: next_state,
-								next,
-								stop,
-								visit: visit_node
-							})
-						: next(next_state);
+					inner_result = visitor(node, {
+						path,
+						state: next_state,
+						next,
+						stop,
+						visit: visit_node
+					});
 
 					return inner_result;
 				},
@@ -143,15 +181,6 @@ export function walk(node, state, visitors) {
 			if (!result && inner_result) {
 				result = inner_result;
 			}
-		} else {
-			// the early return above guarantees `visitor` exists here
-			result = /** @type {Visitor<T, U, T>} */ (visitor)(node, {
-				path,
-				state,
-				next,
-				stop,
-				visit: visit_node
-			});
 		}
 
 		if (!result && next_result) {
