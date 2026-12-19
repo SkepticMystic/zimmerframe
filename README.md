@@ -131,7 +131,7 @@ Each visitor receives a second argument, `context`, which is an object with the 
 
 ## Immutability
 
-ASTs are regarded as immutable. If you return a transformed node from a visitor, then all parents of the node will be replaced with clones, but unchanged subtrees will reuse the existing nodes.
+ASTs are regarded as immutable. If you return a transformed node from a visitor, then all parents of the node will be replaced with clones, but unchanged subtrees will reuse the existing nodes. A clone has the original node's own string-keyed properties, with non-enumerable ones kept non-enumerable; an enumerable getter is copied as its current value.
 
 For example in this case, no transformation takes place, meaning that the returned value is identical to the original AST:
 

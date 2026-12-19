@@ -174,12 +174,26 @@ export function walk(node, state, visitors) {
  */
 function apply_mutations(node, mutations) {
 	/** @type {Record<string, any>} */
-	const obj = {};
+	let obj = { ...node };
 
-	const descriptors = Object.getOwnPropertyDescriptors(node);
+	// Object spread is much cheaper than copying property descriptors, but it only copies
+	// enumerable properties (and symbols). If the node has non-enumerable or symbol-keyed
+	// properties, or is sealed/frozen, copy its string-keyed property descriptors instead
+	let count = 0;
+	for (const _ in obj) count += 1;
 
-	for (const key in descriptors) {
-		Object.defineProperty(obj, key, descriptors[key]);
+	if (
+		count !== Object.getOwnPropertyNames(node).length ||
+		Object.getOwnPropertySymbols(node).length > 0 ||
+		!Object.isExtensible(node)
+	) {
+		obj = {};
+
+		const descriptors = Object.getOwnPropertyDescriptors(node);
+
+		for (const key in descriptors) {
+			Object.defineProperty(obj, key, descriptors[key]);
+		}
 	}
 
 	for (const key in mutations) {
