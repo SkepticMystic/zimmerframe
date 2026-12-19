@@ -45,7 +45,8 @@ export function walk(node, state, visitors) {
 
 					for (let i = 0; i < len; i++) {
 						const node = child_node[i];
-						if (node && typeof node === 'object') {
+						// `visit` ignores objects without a `type`, so don't call it for them
+						if (node && typeof node === 'object' && node.type) {
 							const result = visit(node, path, state);
 							if (result) {
 								(mutated_array ??= child_node.slice())[i] = result;
@@ -56,7 +57,7 @@ export function walk(node, state, visitors) {
 					if (mutated_array) {
 						(mutations ??= {})[key] = mutated_array;
 					}
-				} else {
+				} else if (/** @type {T} */ (child_node).type) {
 					const result = visit(/** @type {T} */ (child_node), path, state);
 
 					// @ts-ignore
