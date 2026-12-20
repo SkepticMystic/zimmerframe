@@ -189,6 +189,169 @@ test('keeps non-enumerable properties', () => {
 	expect(metadata).toEqual({
 		foo: true
 	});
+
+	// @ts-ignore
+	const [child] = transformed.children;
+
+	expect(Object.getOwnPropertyDescriptor(child, 'metadata')?.enumerable).toBe(
+		false
+	);
+});
+
+test('keeps changes a later sibling visitor makes to the parent', () => {
+	/** @type {import('./types').TestNode} */
+	const tree = {
+		type: 'Root',
+		children: [{ type: 'A' }, { type: 'B' }]
+	};
+
+	const transformed = walk(
+		/** @type {import('./types').TestNode} */ (tree),
+		null,
+		{
+			A() {
+				return {
+					type: 'TransformedA'
+				};
+			},
+			B(node, { path }) {
+				// @ts-ignore
+				path.at(-1).metadata = { seen: true };
+			}
+		}
+	);
+
+	expect(transformed).toEqual({
+		type: 'Root',
+		children: [{ type: 'TransformedA' }, { type: 'B' }],
+		metadata: { seen: true }
+	});
+});
+
+test('copies enumerable getters of a cloned node as values', () => {
+	/** @type {import('./types').TestNode} */
+	const tree = {
+		type: 'Root',
+		children: [{ type: 'A' }]
+	};
+
+	Object.defineProperty(tree, 'metadata', {
+		get: () => 'original',
+		enumerable: true,
+		configurable: true
+	});
+
+	const transformed = walk(
+		/** @type {import('./types').TestNode} */ (tree),
+		null,
+		{
+			A() {
+				return {
+					type: 'TransformedA'
+				};
+			}
+		}
+	);
+
+	// @ts-ignore
+	expect(transformed.metadata).toBe('original');
+	expect(Object.getOwnPropertyDescriptor(transformed, 'metadata')?.get).toBe(
+		undefined
+	);
+});
+
+test('copies getters as values on nodes that also have non-enumerable properties', () => {
+	/** @type {import('./types').TestNode} */
+	const tree = {
+		type: 'Root',
+		children: [{ type: 'A' }]
+	};
+
+	Object.defineProperty(tree, 'metadata', {
+		get: () => 'original',
+		enumerable: true,
+		configurable: true
+	});
+
+	Object.defineProperty(tree, 'hidden', { value: true, enumerable: false });
+
+	const transformed = walk(
+		/** @type {import('./types').TestNode} */ (tree),
+		null,
+		{
+			A() {
+				return {
+					type: 'TransformedA'
+				};
+			}
+		}
+	);
+
+	expect(Object.getOwnPropertyDescriptor(transformed, 'metadata')?.value).toBe(
+		'original'
+	);
+	expect(Object.getOwnPropertyDescriptor(transformed, 'hidden')).toEqual({
+		value: true,
+		enumerable: false,
+		writable: false,
+		configurable: false
+	});
+});
+
+test('keeps enumerable symbol-keyed properties of a cloned node', () => {
+	const metadata = Symbol('metadata');
+
+	/** @type {import('./types').TestNode} */
+	const tree = {
+		type: 'Root',
+		children: [{ type: 'A' }]
+	};
+
+	// @ts-ignore
+	tree[metadata] = 'original';
+
+	const transformed = walk(
+		/** @type {import('./types').TestNode} */ (tree),
+		null,
+		{
+			A() {
+				return {
+					type: 'TransformedA'
+				};
+			}
+		}
+	);
+
+	expect(transformed).not.toBe(tree);
+	// @ts-ignore
+	expect(transformed[metadata]).toBe('original');
+});
+
+test('transforms the children of frozen nodes', () => {
+	/** @type {import('./types').TestNode} */
+	const tree = {
+		type: 'Root',
+		children: [{ type: 'A' }]
+	};
+
+	Object.freeze(tree);
+
+	const transformed = walk(
+		/** @type {import('./types').TestNode} */ (tree),
+		null,
+		{
+			A() {
+				return {
+					type: 'TransformedA'
+				};
+			}
+		}
+	);
+
+	expect(transformed).toEqual({
+		type: 'Root',
+		children: [{ type: 'TransformedA' }]
+	});
 });
 
 test('doesnt mutate tree with non-type objects', () => {
